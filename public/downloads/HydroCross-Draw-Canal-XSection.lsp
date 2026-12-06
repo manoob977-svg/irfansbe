@@ -1,0 +1,35 @@
+; HydroCross AutoCAD LISP — Draw Canal Cross Section from Offset & RL Pairs
+; Usage: APPLOAD this file, then type HCXSEC in the AutoCAD command line.
+(defun c:HCXSEC (/ bw bl fsl cbl ss berm bankw halfb innerh x1 x2 x3 x4)
+  (setq bw (getreal "\nEnter Bed Width (ft): "))
+  (setq bl (getreal "\nEnter Bed Level RL (ft): "))
+  (setq fsl (getreal "\nEnter Full Supply Level RL (ft): "))
+  (setq cbl (getreal "\nEnter Canal Bank Level RL (ft): "))
+  (setq ss (getreal "\nEnter Inner Side Slope (e.g., 1.5 for 1.5:1): "))
+  (setq berm (getreal "\nEnter Berm Width (ft): "))
+  (setq bankw (getreal "\nEnter Bank Top Width (ft): "))
+
+  (setq halfb (/ bw 2.0))
+  (setq innerh (* (- fsl bl) ss))
+  (setq x1 (+ halfb innerh))
+  (setq x2 (+ x1 berm))
+  (setq x3 (+ x2 (* (- cbl fsl) ss)))
+  (setq x4 (+ x3 bankw))
+
+  (command "_.PLINE"
+    (list (- x4) cbl)
+    (list (- x3) cbl)
+    (list (- x2) fsl)
+    (list (- x1) fsl)
+    (list (- halfb) bl)
+    (list halfb bl)
+    (list x1 fsl)
+    (list x2 fsl)
+    (list x3 cbl)
+    (list x4 cbl)
+    ""
+  )
+  (command "_.LINE" (list (- x1) fsl) (list x1 fsl) "")
+  (princ "\nHydroCross: Canal cross section plotted successfully.")
+  (princ)
+)
