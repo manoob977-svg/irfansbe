@@ -27,15 +27,20 @@ import {
   buildTechArticleSchema,
   buildVideoObjectSchema,
 } from "@/lib/seo";
+import { BLOG_ARTICLES } from "@/lib/articles";
 import { SITE_CONFIG } from "@/lib/site-config";
 
 const PAGE_PATH = "/guides/canal-cross-section-excel";
+const ARTICLE_THUMBNAIL =
+  BLOG_ARTICLES.find((article) => article.slug === "canal-cross-section-excel")?.thumbnail ??
+  "https://i.ytimg.com/vi/O3kosX93ODo/hqdefault.jpg";
 
 export const metadata = buildGuideMetadata({
   title: "How to Draw a Canal Cross Section in Excel",
   description:
     "Draw canal cross sections in Excel using RD survey RLs, offsets, side slopes & cut-fill formulas. Download the free automated template now.",
   path: PAGE_PATH,
+  ogImage: ARTICLE_THUMBNAIL,
   keywords: [
     "canal cross section",
     "how to draw cross section of canal in excel step by step",
@@ -231,6 +236,19 @@ export default function CanalCrossSectionExcelPage() {
               title="How to Draw a Canal Cross Section in Excel: Step-by-Step Guide"
               path={PAGE_PATH}
             />
+
+            <figure className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm dark:border-slate-800">
+              <div className="relative aspect-video w-full">
+                <Image
+                  src={ARTICLE_THUMBNAIL}
+                  alt="How to Draw a Canal Cross Section in Excel: Complete Step-by-Step Guide"
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 66vw"
+                  className="object-cover"
+                />
+              </div>
+            </figure>
 
             <TableOfContents items={TOC_ITEMS} />
 
