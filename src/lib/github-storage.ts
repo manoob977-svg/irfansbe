@@ -1,3 +1,5 @@
+import path from "path";
+
 export function isVercelServerless(): boolean {
   return process.env.VERCEL === "1";
 }
@@ -14,30 +16,28 @@ export function getGitHubRepoConfig() {
   };
 }
 
-interface GitHubContentsResponse {
+interface GitHubDirEntry {
+  path: string;
   sha: string;
-  content?: string;
-  encoding?: string;
-  message?: string;
 }
 
-function buildGitHubHeaders(token: string, jsonBody = false): HeadersInit {
+function buildGitHubHeaders(token: string, accept = "application/vnd.github+json", jsonBody = false): HeadersInit {
   return {
     Authorization: `Bearer ${token}`,
-    Accept: "application/vnd.github+json",
+    Accept: accept,
     "X-GitHub-Api-Version": "2022-11-28",
     ...(jsonBody ? { "Content-Type": "application/json" } : {}),
   };
 }
 
 /**
- * Reads a file directly from the configured GitHub repository branch.
+ * Looks up a file's blob SHA via its parent directory listing so files >1MB work cleanly.
  */
-export async function readRepoFileFromGitHub(
-  filePath: string
-): Promise<{ content: string; sha: string }> {
+async function getFileShaFromGitHub(filePath: string): Promise<string | undefined> {
   const { token, repo, branch } = getGitHubRepoConfig();
-  const url = `https://api.github.com/repos/${repo}/contents/${filePath}?ref=${encodeURIComponent(
+  const dirPath = path.posix.dirname(filePath);
+  const dirQuery = dirPath === "." ? "" : `/${dirPath}`;
+  const url = `https://api.github.com/repos/${repo}/contents${dirQuery}?ref=${encodeURIComponent(
     branch
   )}`;
 
@@ -45,16 +45,38 @@ export async function readRepoFileFromGitHub(
     headers: buildGitHubHeaders(token),
     cache: "no-store",
   });
+  if (!res.ok) return undefined;
 
-  const data = (await res.json()) as GitHubContentsResponse;
-  if (!res.ok || !data.content) {
-    throw new Error(data.message || `GitHub read failed (${res.status}) for ${filePath}`);
+  const entries = (await res.json()) as GitHubDirEntry[] | GitHubDirEntry;
+  if (Array.isArray(entries)) {
+    return entries.find((item) => item.path === filePath)?.sha;
+  }
+  return entries.path === filePath ? entries.sha : undefined;
+}
+
+/**
+ * Reads raw file contents directly from the configured GitHub repository branch (supports up to 100MB).
+ */
+export async function readRepoFileFromGitHub(
+  filePath: string
+): Promise<{ content: string }> {
+  const { token, repo, branch } = getGitHubRepoConfig();
+  const url = `https://api.github.com/repos/${repo}/contents/${filePath}?ref=${encodeURIComponent(
+    branch
+  )}`;
+
+  const res = await fetch(url, {
+    headers: buildGitHubHeaders(token, "application/vnd.github.raw+json"),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(text || `GitHub read failed (${res.status}) for ${filePath}`);
   }
 
-  const cleanBase64 = data.content.replace(/\s+/g, "");
   return {
-    content: Buffer.from(cleanBase64, "base64").toString("utf8"),
-    sha: data.sha,
+    content: await res.text(),
   };
 }
 
@@ -68,20 +90,11 @@ export async function writeRepoFileToGitHub(
 ): Promise<{ rawUrl: string }> {
   const { token, repo, branch } = getGitHubRepoConfig();
   const apiUrl = `https://api.github.com/repos/${repo}/contents/${filePath}`;
-
-  let existingSha: string | undefined;
-  const checkRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
-    headers: buildGitHubHeaders(token),
-    cache: "no-store",
-  });
-  if (checkRes.ok) {
-    const checkData = (await checkRes.json()) as GitHubContentsResponse;
-    existingSha = checkData.sha;
-  }
+  const existingSha = await getFileShaFromGitHub(filePath);
 
   const putRes = await fetch(apiUrl, {
     method: "PUT",
-    headers: buildGitHubHeaders(token, true),
+    headers: buildGitHubHeaders(token, "application/vnd.github+json", true),
     body: JSON.stringify({
       message: commitMessage,
       content: buffer.toString("base64"),
