@@ -59,12 +59,12 @@ const FONT_FAMILIES = [
 ] as const;
 
 const FONT_SIZES = [
-  { label: "Smallest", value: "1" },
-  { label: "Small", value: "2" },
-  { label: "Normal", value: "3" },
-  { label: "Medium", value: "4" },
-  { label: "Large", value: "5" },
-  { label: "Largest", value: "6" },
+  { label: "Smallest", value: "1", css: "10px" },
+  { label: "Small", value: "2", css: "13px" },
+  { label: "Normal", value: "3", css: "16px" },
+  { label: "Medium", value: "4", css: "18px" },
+  { label: "Large", value: "5", css: "24px" },
+  { label: "Largest", value: "6", css: "32px" },
 ] as const;
 
 const HEADING_OPTIONS = [
@@ -176,6 +176,13 @@ export function AdminPortal({
   const [activeHeadingLabel, setActiveHeadingLabel] = useState("Normal");
   const [activeFontLabel, setActiveFontLabel] = useState("Default Font");
   const [activeFontSizeLabel, setActiveFontSizeLabel] = useState("Normal");
+  const [textColor, setTextColor] = useState("#1e293b");
+  const [activeMarks, setActiveMarks] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    strikeThrough: false,
+  });
   const [insertDialog, setInsertDialog] = useState<"link" | "image" | "video" | null>(null);
   const [linkText, setLinkText] = useState("");
   const [linkUrl, setLinkUrl] = useState("https://");
@@ -190,6 +197,31 @@ export function AdminPortal({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const directImageInputRef = useRef<HTMLInputElement>(null);
   const directVideoInputRef = useRef<HTMLInputElement>(null);
+  const historyStackRef = useRef<string[]>([""]);
+  const historyIndexRef = useRef<number>(0);
+  const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pushHistorySnapshot = (html: string) => {
+    const stack = historyStackRef.current;
+    const idx = historyIndexRef.current;
+    if (stack[idx] === html) return;
+    const nextStack = stack.slice(0, idx + 1);
+    nextStack.push(html);
+    if (nextStack.length > 60) {
+      nextStack.shift();
+    }
+    historyStackRef.current = nextStack;
+    historyIndexRef.current = nextStack.length - 1;
+  };
+
+  const resetHistory = (html: string) => {
+    if (typingTimerRef.current) {
+      clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    historyStackRef.current = [html];
+    historyIndexRef.current = 0;
+  };
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -203,6 +235,7 @@ export function AdminPortal({
 
   // Sync compose editor DOM when switching to compose mode or loading a post
   useEffect(() => {
+    savedRangeRef.current = null;
     if (editorMode === "compose" && editorRef.current) {
       if (editorRef.current.innerHTML !== contentHtml) {
         editorRef.current.innerHTML = contentHtml;
@@ -264,47 +297,277 @@ export function AdminPortal({
     }
   };
 
-  const restoreSelection = () => {
+  const syncActiveToolbarState = () => {
+    if (editorMode !== "compose" || !editorRef.current) return;
     const sel = window.getSelection();
-    if (savedRangeRef.current && sel) {
+    if (!sel || sel.rangeCount === 0 || !editorRef.current.contains(sel.anchorNode)) return;
+
+    try {
+      setActiveMarks({
+        bold: document.queryCommandState("bold"),
+        italic: document.queryCommandState("italic"),
+        underline: document.queryCommandState("underline"),
+        strikeThrough: document.queryCommandState("strikeThrough"),
+      });
+    } catch {
+      // Ignore queryCommandState errors in unsupported ranges
+    }
+
+    let node: Node | null = sel.anchorNode;
+    while (node && node !== editorRef.current) {
+      if (node instanceof HTMLElement) {
+        const tag = node.tagName.toLowerCase();
+        const headingMatch = HEADING_OPTIONS.find((opt) => opt.tag === tag);
+        if (headingMatch) {
+          setActiveHeadingLabel(headingMatch.label);
+          break;
+        }
+      }
+      node = node.parentNode;
+    }
+  };
+
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+        savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+        syncActiveToolbarState();
+      }
+    };
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => document.removeEventListener("selectionchange", handleSelectionChange);
+  });
+
+  const ensureEditorSelection = (): Range | null => {
+    const editor = editorRef.current;
+    if (!editor) return null;
+
+    editor.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    if (!sel) return null;
+
+    if (
+      savedRangeRef.current &&
+      editor.contains(savedRangeRef.current.commonAncestorContainer)
+    ) {
       sel.removeAllRanges();
       sel.addRange(savedRangeRef.current);
-    } else if (editorRef.current) {
-      editorRef.current.focus();
+      return savedRangeRef.current;
+    }
+
+    if (sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+      return sel.getRangeAt(0);
+    }
+
+    const fallbackRange = document.createRange();
+    fallbackRange.selectNodeContents(editor);
+    fallbackRange.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(fallbackRange);
+    savedRangeRef.current = fallbackRange.cloneRange();
+    return fallbackRange;
+  };
+
+  const commitEditorHtml = (recordHistory = true) => {
+    if (!editorRef.current) return;
+    const html = editorRef.current.innerHTML;
+    setContentHtml(html);
+    if (recordHistory) {
+      pushHistorySnapshot(html);
+    }
+    saveSelection();
+    syncActiveToolbarState();
+  };
+
+  const getSelectedBlockElements = (): HTMLElement[] => {
+    const editor = editorRef.current;
+    if (!editor) return [];
+    const range = ensureEditorSelection();
+    if (!range) return [];
+
+    const blockRegex = /^(P|DIV|H1|H2|H3|H4|H5|H6|BLOCKQUOTE|LI)$/;
+    const findBlock = (n: Node | null): HTMLElement | null => {
+      let curr = n;
+      while (curr && curr !== editor) {
+        if (curr instanceof HTMLElement && blockRegex.test(curr.tagName)) {
+          return curr;
+        }
+        curr = curr.parentNode;
+      }
+      return null;
+    };
+
+    const blocks = new Set<HTMLElement>();
+    const startBlock = findBlock(range.startContainer);
+    const endBlock = findBlock(range.endContainer);
+    if (startBlock) blocks.add(startBlock);
+    if (endBlock) blocks.add(endBlock);
+
+    if (blocks.size === 0) {
+      // Selection is directly on text/inline node inside editor root
+      document.execCommand("formatBlock", false, "<p>");
+      const sel = window.getSelection();
+      const created = sel?.rangeCount ? findBlock(sel.getRangeAt(0).startContainer) : null;
+      if (created) blocks.add(created);
+    }
+
+    return [...blocks];
+  };
+
+  const handleUndo = () => {
+    if (historyIndexRef.current > 0) {
+      historyIndexRef.current -= 1;
+      const prevHtml = historyStackRef.current[historyIndexRef.current] ?? "";
+      setContentHtml(prevHtml);
+      if (editorMode === "compose" && editorRef.current) {
+        editorRef.current.innerHTML = prevHtml;
+      }
+      return;
+    }
+    if (editorMode === "compose") {
+      ensureEditorSelection();
+      document.execCommand("undo");
+      if (editorRef.current) {
+        setContentHtml(editorRef.current.innerHTML);
+      }
+    }
+  };
+
+  const handleRedo = () => {
+    if (historyIndexRef.current < historyStackRef.current.length - 1) {
+      historyIndexRef.current += 1;
+      const nextHtml = historyStackRef.current[historyIndexRef.current] ?? "";
+      setContentHtml(nextHtml);
+      if (editorMode === "compose" && editorRef.current) {
+        editorRef.current.innerHTML = nextHtml;
+      }
+      return;
+    }
+    if (editorMode === "compose") {
+      ensureEditorSelection();
+      document.execCommand("redo");
+      if (editorRef.current) {
+        setContentHtml(editorRef.current.innerHTML);
+      }
     }
   };
 
   const runExec = (command: string, value?: string) => {
     if (editorMode !== "compose") return;
-    restoreSelection();
-    editorRef.current?.focus();
-    document.execCommand(command, false, value);
-    if (editorRef.current) {
-      setContentHtml(editorRef.current.innerHTML);
+    ensureEditorSelection();
+    try {
+      document.execCommand("styleWithCSS", false, "false");
+    } catch {
+      // Ignore if unsupported
     }
+    document.execCommand(command, false, value);
+    commitEditorHtml(true);
   };
 
   const applyFontFamily = (label: string, value: string) => {
     setActiveFontLabel(label);
     setOpenToolbarMenu(null);
-    runExec("fontName", value);
+    if (editorMode !== "compose" || !editorRef.current) return;
+    const range = ensureEditorSelection();
+    if (!range) return;
+
+    if (label === "Default Font") {
+      editorRef.current.querySelectorAll("font[face]").forEach((el) => {
+        if (range.intersectsNode(el)) {
+          el.removeAttribute("face");
+        }
+      });
+      editorRef.current.querySelectorAll<HTMLElement>("[style*='font-family']").forEach((el) => {
+        if (range.intersectsNode(el)) {
+          el.style.fontFamily = "";
+        }
+      });
+      commitEditorHtml(true);
+      return;
+    }
+
+    document.execCommand("fontName", false, value);
+    editorRef.current.querySelectorAll("font[face]").forEach((fontEl) => {
+      const span = document.createElement("span");
+      span.style.fontFamily = fontEl.getAttribute("face") || value;
+      while (fontEl.firstChild) {
+        span.appendChild(fontEl.firstChild);
+      }
+      fontEl.replaceWith(span);
+    });
+    commitEditorHtml(true);
   };
 
-  const applyFontSize = (label: string, sizeValue: string) => {
+  const applyFontSize = (label: string, sizeValue: string, cssSize: string) => {
     setActiveFontSizeLabel(label);
     setOpenToolbarMenu(null);
-    runExec("fontSize", sizeValue);
+    if (editorMode !== "compose" || !editorRef.current) return;
+    const range = ensureEditorSelection();
+    if (!range) return;
+
+    if (range.collapsed) {
+      const span = document.createElement("span");
+      span.style.fontSize = cssSize;
+      span.innerHTML = "&#8203;";
+      range.insertNode(span);
+      const sel = window.getSelection();
+      if (sel) {
+        const nextRange = document.createRange();
+        nextRange.selectNodeContents(span);
+        nextRange.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+      }
+      commitEditorHtml(true);
+      return;
+    }
+
+    document.execCommand("fontSize", false, sizeValue);
+    editorRef.current.querySelectorAll("font[size]").forEach((fontEl) => {
+      const span = document.createElement("span");
+      span.style.fontSize = cssSize;
+      while (fontEl.firstChild) {
+        const child = fontEl.firstChild;
+        if (child instanceof HTMLElement) {
+          child.style.fontSize = "";
+          child.querySelectorAll<HTMLElement>("[style*='font-size']").forEach((nested) => {
+            nested.style.fontSize = "";
+          });
+        }
+        span.appendChild(child);
+      }
+      fontEl.replaceWith(span);
+    });
+    commitEditorHtml(true);
   };
 
   const applyHeadingBlock = (label: string, tag: string) => {
     setActiveHeadingLabel(label);
     setOpenToolbarMenu(null);
-    runExec("formatBlock", tag);
+    if (editorMode !== "compose") return;
+    ensureEditorSelection();
+    document.execCommand("formatBlock", false, `<${tag}>`);
+    const blocks = getSelectedBlockElements();
+    blocks.forEach((block) => {
+      block.style.fontSize = "";
+    });
+    commitEditorHtml(true);
   };
 
   const applyAlignment = (align: "left" | "center" | "right" | "justify") => {
     setActiveAlign(align);
     setOpenToolbarMenu(null);
+    if (editorMode !== "compose") return;
+    const blocks = getSelectedBlockElements();
+    if (blocks.length > 0) {
+      blocks.forEach((block) => {
+        block.removeAttribute("align");
+        block.style.textAlign = align;
+      });
+      commitEditorHtml(true);
+      return;
+    }
     const cmdMap = {
       left: "justifyLeft",
       center: "justifyCenter",
@@ -314,49 +577,95 @@ export function AdminPortal({
     runExec(cmdMap[align]);
   };
 
+  const applyIndent = (deltaPx: number) => {
+    if (editorMode !== "compose") return;
+    const blocks = getSelectedBlockElements();
+    const hasListItem = blocks.some((b) => b.tagName === "LI");
+    if (hasListItem) {
+      runExec(deltaPx > 0 ? "indent" : "outdent");
+      return;
+    }
+    blocks.forEach((block) => {
+      const current = parseInt(block.style.marginLeft || "0", 10) || 0;
+      const next = Math.max(0, Math.min(240, current + deltaPx));
+      block.style.marginLeft = next > 0 ? `${next}px` : "";
+    });
+    commitEditorHtml(true);
+  };
+
+  const applyClearFormatting = () => {
+    if (editorMode !== "compose" || !editorRef.current) return;
+    const range = ensureEditorSelection();
+    if (!range) return;
+
+    document.execCommand("removeFormat", false);
+    document.execCommand("formatBlock", false, "<p>");
+
+    const blocks = getSelectedBlockElements();
+    blocks.forEach((block) => {
+      block.removeAttribute("style");
+      block.removeAttribute("class");
+      block.querySelectorAll<HTMLElement>("[style], font").forEach((el) => {
+        if (el.tagName === "FONT") {
+          const text = document.createTextNode(el.textContent || "");
+          el.replaceWith(text);
+        } else {
+          el.removeAttribute("style");
+        }
+      });
+    });
+
+    commitEditorHtml(true);
+  };
+
   const applyTextDirection = (dir: "ltr" | "rtl") => {
     setEditorDir(dir);
     setOpenToolbarMenu(null);
     if (editorMode !== "compose" || !editorRef.current) return;
-    restoreSelection();
-    editorRef.current.focus();
-    const sel = window.getSelection();
-    let appliedToBlock = false;
-    if (sel && sel.rangeCount > 0) {
-      let node: Node | null = sel.getRangeAt(0).startContainer;
-      while (node && node !== editorRef.current) {
-        if (
-          node instanceof HTMLElement &&
-          /^(P|DIV|H1|H2|H3|H4|H5|H6|BLOCKQUOTE|LI)$/.test(node.tagName)
-        ) {
-          node.setAttribute("dir", dir);
-          node.style.textAlign = dir === "rtl" ? "right" : "left";
-          appliedToBlock = true;
-          break;
-        }
-        node = node.parentNode;
-      }
-    }
-    if (!appliedToBlock && editorRef.current.innerHTML.trim() === "") {
+    const blocks = getSelectedBlockElements();
+    if (blocks.length > 0) {
+      blocks.forEach((block) => {
+        block.setAttribute("dir", dir);
+        block.style.textAlign = dir === "rtl" ? "right" : "left";
+      });
+    } else if (editorRef.current.innerHTML.trim() === "") {
       editorRef.current.innerHTML = `<p dir="${dir}" style="text-align:${
         dir === "rtl" ? "right" : "left"
       }"><br></p>`;
     }
-    setContentHtml(editorRef.current.innerHTML);
+    commitEditorHtml(true);
   };
 
   const insertHtmlAtCursor = (htmlSnippet: string) => {
     if (editorMode === "html") {
       const updated = `${contentHtml}\n${htmlSnippet}`;
       setContentHtml(updated);
+      pushHistorySnapshot(updated);
       return;
     }
-    restoreSelection();
-    editorRef.current?.focus();
-    document.execCommand("insertHTML", false, htmlSnippet);
-    if (editorRef.current) {
-      setContentHtml(editorRef.current.innerHTML);
+    const range = ensureEditorSelection();
+    if (!editorRef.current) return;
+    const before = editorRef.current.innerHTML;
+    const inserted = document.execCommand("insertHTML", false, htmlSnippet);
+    if (!inserted || editorRef.current.innerHTML === before) {
+      if (range) {
+        range.deleteContents();
+        const fragment = range.createContextualFragment(htmlSnippet);
+        const lastChild = fragment.lastChild;
+        range.insertNode(fragment);
+        if (lastChild) {
+          const nextRange = document.createRange();
+          nextRange.setStartAfter(lastChild);
+          nextRange.collapse(true);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(nextRange);
+        }
+      } else {
+        editorRef.current.insertAdjacentHTML("beforeend", htmlSnippet);
+      }
     }
+    commitEditorHtml(true);
   };
 
   const handleOpenDialog = (type: "link" | "image" | "video") => {
@@ -485,6 +794,8 @@ export function AdminPortal({
     setExcerpt("");
     setPublishedPost(null);
     setStatusError("");
+    savedRangeRef.current = null;
+    resetHistory("");
     if (editorRef.current) {
       editorRef.current.innerHTML = "";
     }
@@ -520,6 +831,8 @@ export function AdminPortal({
     setExcerpt(p.excerpt);
     setPublishedPost(null);
     setShowPostsManager(false);
+    savedRangeRef.current = null;
+    resetHistory(p.contentHtml);
     if (editorRef.current) {
       editorRef.current.innerHTML = p.contentHtml;
     }
@@ -848,9 +1161,12 @@ export function AdminPortal({
               type="button"
               onClick={() => {
                 if (editorMode === "compose" && editorRef.current) {
-                  setContentHtml(editorRef.current.innerHTML);
+                  const html = editorRef.current.innerHTML;
+                  setContentHtml(html);
+                  pushHistorySnapshot(html);
                   setEditorMode("html");
                 } else {
+                  pushHistorySnapshot(contentHtml);
                   setEditorMode("compose");
                 }
               }}
@@ -879,8 +1195,9 @@ export function AdminPortal({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runExec("undo")}
+              onClick={handleUndo}
               title="Undo"
+              aria-label="Undo"
               className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Undo2 className="h-4 w-4" />
@@ -888,8 +1205,9 @@ export function AdminPortal({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runExec("redo")}
+              onClick={handleRedo}
               title="Redo"
+              aria-label="Redo"
               className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               <Redo2 className="h-4 w-4" />
@@ -965,7 +1283,7 @@ export function AdminPortal({
                       key={s.label}
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => applyFontSize(s.label, s.value)}
+                      onClick={() => applyFontSize(s.label, s.value, s.css)}
                       className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800 ${
                         activeFontSizeLabel === s.label
                           ? "bg-slate-100 font-bold text-slate-900 dark:bg-slate-800 dark:text-white"
@@ -1027,7 +1345,13 @@ export function AdminPortal({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runExec("bold")}
               title="Bold"
-              className="rounded p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Bold"
+              aria-pressed={activeMarks.bold}
+              className={`rounded p-1.5 transition ${
+                activeMarks.bold
+                  ? "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              }`}
             >
               <Bold className="h-4 w-4" />
             </button>
@@ -1036,7 +1360,13 @@ export function AdminPortal({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runExec("italic")}
               title="Italic"
-              className="rounded p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Italic"
+              aria-pressed={activeMarks.italic}
+              className={`rounded p-1.5 transition ${
+                activeMarks.italic
+                  ? "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              }`}
             >
               <Italic className="h-4 w-4" />
             </button>
@@ -1045,7 +1375,13 @@ export function AdminPortal({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runExec("underline")}
               title="Underline"
-              className="rounded p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Underline"
+              aria-pressed={activeMarks.underline}
+              className={`rounded p-1.5 transition ${
+                activeMarks.underline
+                  ? "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              }`}
             >
               <Underline className="h-4 w-4" />
             </button>
@@ -1054,7 +1390,13 @@ export function AdminPortal({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => runExec("strikeThrough")}
               title="Strikethrough"
-              className="rounded p-1.5 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              aria-label="Strikethrough"
+              aria-pressed={activeMarks.strikeThrough}
+              className={`rounded p-1.5 transition ${
+                activeMarks.strikeThrough
+                  ? "bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              }`}
             >
               <Strikethrough className="h-4 w-4" />
             </button>
@@ -1063,7 +1405,14 @@ export function AdminPortal({
               type="color"
               aria-label="Text color"
               title="Text color"
-              onChange={(e) => runExec("foreColor", e.target.value)}
+              value={textColor}
+              onMouseDown={saveSelection}
+              onFocus={saveSelection}
+              onChange={(e) => {
+                const nextColor = e.target.value;
+                setTextColor(nextColor);
+                runExec("foreColor", nextColor);
+              }}
               className="h-6 w-6 cursor-pointer rounded border border-slate-200 bg-transparent p-0.5 dark:border-slate-700"
             />
 
@@ -1260,7 +1609,7 @@ export function AdminPortal({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runExec("indent")}
+              onClick={() => applyIndent(32)}
               title="Increase indent"
               aria-label="Increase indent"
               className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -1270,7 +1619,7 @@ export function AdminPortal({
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => runExec("outdent")}
+              onClick={() => applyIndent(-32)}
               title="Decrease indent"
               aria-label="Decrease indent"
               className="rounded p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -1335,7 +1684,7 @@ export function AdminPortal({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setOpenToolbarMenu(null);
-                      runExec("formatBlock", "blockquote");
+                      applyHeadingBlock("Quote", "blockquote");
                     }}
                     title="Quote text"
                     aria-label="Quote text"
@@ -1408,7 +1757,7 @@ export function AdminPortal({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setOpenToolbarMenu(null);
-                      runExec("removeFormat");
+                      applyClearFormatting();
                     }}
                     title="Clear formatting"
                     aria-label="Clear formatting"
@@ -1432,7 +1781,12 @@ export function AdminPortal({
                   suppressContentEditableWarning
                   onInput={() => {
                     if (editorRef.current) {
-                      setContentHtml(editorRef.current.innerHTML);
+                      const nextHtml = editorRef.current.innerHTML;
+                      setContentHtml(nextHtml);
+                      if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                      typingTimerRef.current = setTimeout(() => {
+                        pushHistorySnapshot(nextHtml);
+                      }, 350);
                     }
                   }}
                   onBlur={saveSelection}
@@ -1449,7 +1803,14 @@ export function AdminPortal({
               ) : (
                 <textarea
                   value={contentHtml}
-                  onChange={(e) => setContentHtml(e.target.value)}
+                  onChange={(e) => {
+                    const nextHtml = e.target.value;
+                    setContentHtml(nextHtml);
+                    if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                    typingTimerRef.current = setTimeout(() => {
+                      pushHistorySnapshot(nextHtml);
+                    }, 350);
+                  }}
                   placeholder="<p>Write or paste HTML here...</p>"
                   aria-label="HTML post source"
                   className="min-h-[460px] w-full resize-y bg-transparent font-mono text-xs leading-relaxed text-slate-800 focus:outline-none dark:text-slate-100"
