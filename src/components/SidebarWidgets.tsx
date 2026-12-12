@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { BLOG_ARTICLES, BLOG_CATEGORIES } from "@/lib/articles";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { AdsterraSidebarBanner } from "./AdsterraAd";
 import { SocialBrandIcon, SocialBrandKey } from "./SocialBrandIcon";
 
 const SOCIAL_PLUGIN_LINKS: {
@@ -165,16 +166,12 @@ export function SidebarWidgets({ currentPath }: { currentPath?: string }) {
         </ul>
       </div>
 
-      {/* 4. Clean AdSense / Sponsor Placement Widget */}
+      {/* 4. 300x250 Sidebar Ad Placement Widget */}
       <div
         aria-label="Sidebar Advertisement Slot"
-        className="rounded-xl border-2 border-dashed border-slate-300 bg-slate-100/80 p-4 text-center dark:border-slate-700 dark:bg-slate-900/70"
+        className="flex justify-center rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex h-48 flex-col items-center justify-center rounded-lg p-4">
-          <span className="text-2xl font-bold tracking-wide text-slate-600 dark:text-slate-300">
-            Ad
-          </span>
-        </div>
+        <AdsterraSidebarBanner />
       </div>
 
       {/* 5. YouTube Subscribe Widget */}

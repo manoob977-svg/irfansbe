@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { AdsterraHeaderBanner } from "./AdsterraAd";
 import { SocialBrandIcon } from "./SocialBrandIcon";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -157,16 +158,9 @@ export function Header() {
             </div>
           </Link>
 
-          {/* Clean 728x90 Leaderboard Ad Slot */}
+          {/* 728x90 Leaderboard Ad Slot */}
           <div className="hidden flex-1 justify-center lg:flex">
-            <div
-              aria-label="Leaderboard Advertisement Slot"
-              className="flex h-[74px] w-full max-w-[680px] items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-100/80 px-5 text-center dark:border-slate-700 dark:bg-slate-900/70"
-            >
-              <span className="text-lg font-bold tracking-wide text-slate-600 dark:text-slate-300">
-                Ad
-              </span>
-            </div>
+            <AdsterraHeaderBanner />
           </div>
 
           <div className="flex shrink-0 items-center gap-2">

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Share2 } from "lucide-react";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { AdsterraNativeBanner } from "./AdsterraAd";
 import { SocialBrandIcon } from "./SocialBrandIcon";
 
 export function WhatsAppCommunityBanner() {
@@ -10,11 +11,12 @@ export function WhatsAppCommunityBanner() {
     <section
       id="ad-slot-banner"
       aria-label="Advertisement Slot"
-      className="my-10 flex min-h-[140px] items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-100/80 p-6 text-center dark:border-slate-700 dark:bg-slate-900/70"
+      className="my-10 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
     >
-      <span className="text-2xl font-bold tracking-wide text-slate-600 dark:text-slate-300">
-        Ad
-      </span>
+      <p className="mb-2 text-center text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+        Advertisement
+      </p>
+      <AdsterraNativeBanner />
     </section>
   );
 }
