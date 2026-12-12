@@ -141,7 +141,7 @@ export function Footer() {
               className="flex h-16 items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-slate-800/60 px-4 text-center dark:border-slate-800 dark:bg-slate-900/70"
             >
               <span className="text-base font-bold tracking-wide text-slate-300">
-                Add
+                Ad
               </span>
             </div>
           ))}

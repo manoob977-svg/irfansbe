@@ -2,7 +2,7 @@ export const SITE_CONFIG = {
   name: "IRFAN SBE",
   fullName: "IRFAN SBE — Civil & Irrigation Engineering Portal",
   tagline: "Field-Tested Canal Design, Survey Plotting & Earthwork Tools",
-  url: "https://hydrocross.vercel.app",
+  url: process.env.NEXT_PUBLIC_SITE_URL || "https://irfansbe-2s6m.vercel.app",
   locale: "en_US",
   author: {
     name: "Engr. Irfan",
@@ -52,7 +52,7 @@ export const SITE_CONFIG = {
     { name: "Twitter", href: "https://twitter.com", key: "twitter" },
     { name: "Instagram", href: "https://www.instagram.com", key: "instagram" },
     { name: "Pinterest", href: "https://www.pinterest.com", key: "pinterest" },
-    { name: "Google+", href: "https://plus.google.com", key: "google-plus" },
+    { name: "YouTube", href: "https://www.youtube.com/@tipstrickswithirfan9264", key: "youtube" },
   ],
   externalAuthorityLinks: [
     {

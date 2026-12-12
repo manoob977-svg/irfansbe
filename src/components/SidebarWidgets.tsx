@@ -172,7 +172,7 @@ export function SidebarWidgets({ currentPath }: { currentPath?: string }) {
       >
         <div className="flex h-48 flex-col items-center justify-center rounded-lg p-4">
           <span className="text-2xl font-bold tracking-wide text-slate-600 dark:text-slate-300">
-            Add
+            Ad
           </span>
         </div>
       </div>

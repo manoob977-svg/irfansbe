@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Calendar, ChevronRight, Download, ExternalLink, FileSpreadsheet, Tag } from "lucide-react";
 import { JsonLd } from "@/components/JsonLd";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
@@ -34,6 +34,9 @@ export default async function ImportedPostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  if (slug === "httpsexplore-top-10-building-materials-construction") {
+    permanentRedirect("/posts/explore-top-10-building-materials-construction");
+  }
   const post = getBloggerPostBySlug(slug);
   if (!post) notFound();
 

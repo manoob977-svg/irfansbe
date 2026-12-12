@@ -13,7 +13,7 @@ export function WhatsAppCommunityBanner() {
       className="my-10 flex min-h-[140px] items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-100/80 p-6 text-center dark:border-slate-700 dark:bg-slate-900/70"
     >
       <span className="text-2xl font-bold tracking-wide text-slate-600 dark:text-slate-300">
-        Add
+        Ad
       </span>
     </section>
   );
