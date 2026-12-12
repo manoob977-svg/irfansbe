@@ -4,8 +4,8 @@ import { getAdminSession } from "@/lib/admin-auth";
 import {
   extractExcerptFromHtml,
   extractFirstImageSrc,
-  getBloggerPosts,
-  saveBloggerPosts,
+  getBloggerPostsAsync,
+  saveBloggerPostsAsync,
 } from "@/lib/blogger";
 
 export async function GET(
@@ -18,7 +18,7 @@ export async function GET(
   }
 
   const { slug } = await context.params;
-  const post = getBloggerPosts().find((p) => p.slug === slug);
+  const post = (await getBloggerPostsAsync()).find((p) => p.slug === slug);
   if (!post) {
     return NextResponse.json({ error: "Post not found" }, { status: 404 });
   }
@@ -46,7 +46,7 @@ export async function PUT(
       published?: string;
     };
 
-    const posts = getBloggerPosts();
+    const posts = await getBloggerPostsAsync();
     const idx = posts.findIndex((p) => p.slug === slug);
     if (idx === -1) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -92,7 +92,7 @@ export async function PUT(
     };
 
     posts[idx] = updatedPost;
-    saveBloggerPosts(posts);
+    await saveBloggerPostsAsync(posts, `Update post: ${updatedPost.title}`);
 
     revalidatePath("/");
     revalidatePath("/archive");
@@ -116,20 +116,25 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { slug } = await context.params;
-  const posts = getBloggerPosts();
-  const nextPosts = posts.filter((p) => p.slug !== slug);
-  if (nextPosts.length === posts.length) {
-    return NextResponse.json({ error: "Post not found" }, { status: 404 });
+  try {
+    const { slug } = await context.params;
+    const posts = await getBloggerPostsAsync();
+    const nextPosts = posts.filter((p) => p.slug !== slug);
+    if (nextPosts.length === posts.length) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    await saveBloggerPostsAsync(nextPosts, `Delete post: ${slug}`);
+
+    revalidatePath("/");
+    revalidatePath("/archive");
+    revalidatePath("/search");
+    revalidatePath("/sitemap.xml");
+    revalidatePath(`/posts/${slug}`);
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Failed to delete post.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  saveBloggerPosts(nextPosts);
-
-  revalidatePath("/");
-  revalidatePath("/archive");
-  revalidatePath("/search");
-  revalidatePath("/sitemap.xml");
-  revalidatePath(`/posts/${slug}`);
-
-  return NextResponse.json({ ok: true });
 }

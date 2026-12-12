@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from "fs";
 import path from "path";
 import importedPosts from "@/data/blogger-posts.json";
+import {
+  hasGitHubStorageConfig,
+  isVercelServerless,
+  readRepoFileFromGitHub,
+  writeRepoFileToGitHub,
+} from "./github-storage";
 
 export interface ImportedBloggerPost {
   slug: string;
@@ -15,6 +21,11 @@ export interface ImportedBloggerPost {
 }
 
 const POSTS_FILE_PATH = path.join(process.cwd(), "src", "data", "blogger-posts.json");
+const GITHUB_POSTS_PATH = "src/data/blogger-posts.json";
+
+const globalPostsCache = globalThis as unknown as {
+  __irfansbePostsCache?: { posts: ImportedBloggerPost[]; timestamp: number };
+};
 
 function normalizeThumbnail(url: string): string {
   if (!url) return "https://i.ytimg.com/vi/O3kosX93ODo/hqdefault.jpg";
@@ -22,6 +33,13 @@ function normalizeThumbnail(url: string): string {
     return url.replace(/\/s72[^/]*\//i, "/w800/");
   }
   return url;
+}
+
+function normalizePostsList(raw: ImportedBloggerPost[]): ImportedBloggerPost[] {
+  return raw.map((post) => ({
+    ...post,
+    thumbnail: normalizeThumbnail(post.thumbnail),
+  }));
 }
 
 export function getBloggerPosts(): ImportedBloggerPost[] {
@@ -32,14 +50,52 @@ export function getBloggerPosts(): ImportedBloggerPost[] {
   } catch {
     raw = importedPosts as ImportedBloggerPost[];
   }
-  return raw.map((post) => ({
-    ...post,
-    thumbnail: normalizeThumbnail(post.thumbnail),
-  }));
+  return normalizePostsList(raw);
+}
+
+export async function getBloggerPostsAsync(): Promise<ImportedBloggerPost[]> {
+  if (isVercelServerless() && hasGitHubStorageConfig()) {
+    const cached = globalPostsCache.__irfansbePostsCache;
+    if (cached && Date.now() - cached.timestamp < 30_000) {
+      return normalizePostsList(cached.posts);
+    }
+    try {
+      const { content } = await readRepoFileFromGitHub(GITHUB_POSTS_PATH);
+      const parsed = JSON.parse(content) as ImportedBloggerPost[];
+      globalPostsCache.__irfansbePostsCache = { posts: parsed, timestamp: Date.now() };
+      return normalizePostsList(parsed);
+    } catch {
+      return getBloggerPosts();
+    }
+  }
+  return getBloggerPosts();
 }
 
 export function saveBloggerPosts(posts: ImportedBloggerPost[]): void {
   writeFileSync(POSTS_FILE_PATH, `${JSON.stringify(posts, null, 2)}\n`, "utf8");
+}
+
+export async function saveBloggerPostsAsync(
+  posts: ImportedBloggerPost[],
+  commitMessage = "Update posts via Admin Editor"
+): Promise<void> {
+  if (isVercelServerless()) {
+    if (!hasGitHubStorageConfig()) {
+      throw new Error(
+        "Saving or updating posts on Vercel requires GITHUB_TOKEN in Vercel Environment Variables (Settings → Environment Variables)."
+      );
+    }
+    const serialized = `${JSON.stringify(posts, null, 2)}\n`;
+    await writeRepoFileToGitHub(
+      GITHUB_POSTS_PATH,
+      Buffer.from(serialized, "utf8"),
+      commitMessage
+    );
+    globalPostsCache.__irfansbePostsCache = { posts, timestamp: Date.now() };
+    return;
+  }
+
+  saveBloggerPosts(posts);
 }
 
 export function slugifyPostTitle(text: string): string {
@@ -169,9 +225,16 @@ export function getBloggerPostBySlug(slug: string): ImportedBloggerPost | undefi
   return getBloggerPosts().find((p) => p.slug === slug);
 }
 
-export function getAllBloggerLabels(): { label: string; count: number }[] {
+export async function getBloggerPostBySlugAsync(
+  slug: string
+): Promise<ImportedBloggerPost | undefined> {
+  const posts = await getBloggerPostsAsync();
+  return posts.find((p) => p.slug === slug);
+}
+
+function buildLabelsSummary(posts: ImportedBloggerPost[]): { label: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const post of getBloggerPosts()) {
+  for (const post of posts) {
     for (const label of post.labels) {
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
@@ -179,4 +242,12 @@ export function getAllBloggerLabels(): { label: string; count: number }[] {
   return [...counts.entries()]
     .map(([label, count]) => ({ label, count }))
     .sort((a, b) => b.count - a.count);
+}
+
+export function getAllBloggerLabels(): { label: string; count: number }[] {
+  return buildLabelsSummary(getBloggerPosts());
+}
+
+export async function getAllBloggerLabelsAsync(): Promise<{ label: string; count: number }[]> {
+  return buildLabelsSummary(await getBloggerPostsAsync());
 }

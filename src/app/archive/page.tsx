@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Archive, ArrowRight, Calendar, Tag } from "lucide-react";
-import { getAllBloggerLabels, getBloggerPosts } from "@/lib/blogger";
+import { getAllBloggerLabelsAsync, getBloggerPostsAsync } from "@/lib/blogger";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { buildGuideMetadata } from "@/lib/seo";
 
@@ -21,8 +21,8 @@ export default async function ArchivePage({
 }) {
   const { label } = await searchParams;
   const activeLabel = (label ?? "").trim();
-  const labels = getAllBloggerLabels();
-  const allPosts = getBloggerPosts();
+  const labels = await getAllBloggerLabelsAsync();
+  const allPosts = await getBloggerPostsAsync();
 
   const posts = activeLabel
     ? allPosts.filter((p) =>

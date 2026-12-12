@@ -4,9 +4,9 @@ import { getAdminSession } from "@/lib/admin-auth";
 import {
   extractExcerptFromHtml,
   extractFirstImageSrc,
-  getBloggerPosts,
+  getBloggerPostsAsync,
   ImportedBloggerPost,
-  saveBloggerPosts,
+  saveBloggerPostsAsync,
   slugifyPostTitle,
 } from "@/lib/blogger";
 
@@ -16,7 +16,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const posts = getBloggerPosts().map((post) => ({
+  const posts = (await getBloggerPostsAsync()).map((post) => ({
     slug: post.slug,
     title: post.title,
     published: post.published,
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Post content cannot be empty." }, { status: 400 });
     }
 
-    const posts = getBloggerPosts();
+    const posts = await getBloggerPostsAsync();
     const baseSlug = slugifyPostTitle(body.slug?.trim() || title) || `post-${Date.now()}`;
     let finalSlug = baseSlug;
     let counter = 2;
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     };
 
     const updatedPosts = [newPost, ...posts];
-    saveBloggerPosts(updatedPosts);
+    await saveBloggerPostsAsync(updatedPosts, `Publish post: ${newPost.title}`);
 
     revalidatePath("/");
     revalidatePath("/archive");

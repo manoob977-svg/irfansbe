@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/JsonLd";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { StickySocialShareBar, WhatsAppCommunityBanner } from "@/components/CommunityEngagement";
 import { ArticleComments } from "@/components/ArticleComments";
-import { extractPostCtas, getBloggerPostBySlug } from "@/lib/blogger";
+import { extractPostCtas, getBloggerPostBySlugAsync } from "@/lib/blogger";
 import { buildBreadcrumbSchema, buildGuideMetadata, buildTechArticleSchema } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const post = getBloggerPostBySlug(slug);
+  const post = await getBloggerPostBySlugAsync(slug);
   if (!post) return {};
 
   return buildGuideMetadata({
@@ -37,7 +37,7 @@ export default async function ImportedPostPage({
   if (slug === "httpsexplore-top-10-building-materials-construction") {
     permanentRedirect("/posts/explore-top-10-building-materials-construction");
   }
-  const post = getBloggerPostBySlug(slug);
+  const post = await getBloggerPostBySlugAsync(slug);
   if (!post) notFound();
 
   const pagePath = `/posts/${post.slug}`;

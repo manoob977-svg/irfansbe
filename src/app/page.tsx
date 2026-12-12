@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock, Layers } from "lucide-react";
 import { BLOG_ARTICLES, BlogArticle } from "@/lib/articles";
-import { getBloggerPosts } from "@/lib/blogger";
+import { getBloggerPostsAsync } from "@/lib/blogger";
 import { CanalCrossSectionPlotter } from "@/components/CanalCrossSectionPlotter";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { WhatsAppCommunityBanner } from "@/components/CommunityEngagement";
@@ -77,10 +77,10 @@ function ArticleCard({ article }: { article: BlogArticle }) {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
   const leadFeatured = BLOG_ARTICLES[0];
   const sideFeatured = BLOG_ARTICLES.slice(1, 4);
-  const latestBlogPosts = getBloggerPosts().slice(0, 4);
+  const latestBlogPosts = (await getBloggerPostsAsync()).slice(0, 4);
 
   const crossSectionPosts = BLOG_ARTICLES.filter(
     (a) => a.category === "Cross Section" || a.category === "Irrigation Engineering"

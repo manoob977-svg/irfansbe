@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
 import { BLOG_ARTICLES, BLOG_CATEGORIES } from "@/lib/articles";
-import { getBloggerPosts } from "@/lib/blogger";
+import { getBloggerPostsAsync } from "@/lib/blogger";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { buildGuideMetadata } from "@/lib/seo";
 
@@ -34,7 +34,7 @@ export default async function SearchPage({
     return matchesCat && matchesQ;
   });
 
-  const allBloggerPosts = getBloggerPosts();
+  const allBloggerPosts = await getBloggerPostsAsync();
   const archiveMatches = !category
     ? allBloggerPosts.filter(
         (p) =>

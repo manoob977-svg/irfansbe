@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AdminPortal } from "@/components/AdminPortal";
 import { getAdminSession } from "@/lib/admin-auth";
-import { getAllBloggerLabels } from "@/lib/blogger";
+import { getAllBloggerLabelsAsync } from "@/lib/blogger";
 import { SITE_CONFIG } from "@/lib/site-config";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 export default async function AdminPage() {
   const session = await getAdminSession();
-  const labels = getAllBloggerLabels().map((item) => item.label);
+  const labels = (await getAllBloggerLabelsAsync()).map((item) => item.label);
 
   return (
     <AdminPortal
