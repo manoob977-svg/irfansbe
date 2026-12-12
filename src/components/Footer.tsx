@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Compass, ExternalLink } from "lucide-react";
 import { BLOG_ARTICLES } from "@/lib/articles";
 import { SITE_CONFIG } from "@/lib/site-config";
-import { AdsterraResponsiveBanner } from "./AdsterraAd";
+import { AdsterraFullWidthBanner } from "./AdsterraAd";
 
 export function Footer() {
   const recentPosts = BLOG_ARTICLES.slice(0, 3);
@@ -133,12 +133,12 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Responsive Footer Ad Slot (728x90 Desktop / 320x50 Mobile) */}
-        <div className="mt-8 flex justify-center border-t border-slate-800 pt-8">
-          <AdsterraResponsiveBanner
+        {/* Full-Width Responsive Footer Ad Strip */}
+        <div className="mt-8 w-full border-t border-slate-800 pt-8">
+          <AdsterraFullWidthBanner
             minDesktopWidth={768}
             label="Footer Advertisement"
-            className="rounded-lg"
+            className="rounded-xl"
           />
         </div>
 

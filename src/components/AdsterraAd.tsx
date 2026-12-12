@@ -116,10 +116,10 @@ export function AdsterraBanner({
 }
 
 /**
- * Mounts only the desktop 728x90 or mobile 320x50 unit based on viewport width
- * to avoid hidden off-screen ad requests.
+ * Scales the desktop 728x90 or mobile 320x50 unit proportionally to span
+ * 100% of its parent container width without horizontal overflow.
  */
-export function AdsterraResponsiveBanner({
+export function AdsterraFullWidthBanner({
   minDesktopWidth = 768,
   label = "Advertisement",
   className = "",
@@ -128,41 +128,50 @@ export function AdsterraResponsiveBanner({
   label?: string;
   className?: string;
 }) {
-  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
 
   useEffect(() => {
-    const mq = window.matchMedia(`(min-width: ${minDesktopWidth}px)`);
-    const update = () => setIsDesktop(mq.matches);
+    const el = wrapperRef.current;
+    if (!el) return;
+    const update = () => setContainerWidth(el.clientWidth);
     update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, [minDesktopWidth]);
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  if (isDesktop === null) {
-    return (
-      <div
-        aria-label={label}
-        className={`h-[50px] w-[320px] max-w-full md:h-[90px] md:w-[728px] ${className}`}
-      />
-    );
-  }
+  const isDesktop = containerWidth >= minDesktopWidth;
+  const unit = isDesktop ? ADSTERRA_UNITS.leaderboard728x90 : ADSTERRA_UNITS.mobile320x50;
+  const scale = containerWidth > 0 ? containerWidth / unit.width : 1;
+  const scaledHeight = containerWidth > 0 ? Math.round(unit.height * scale) : undefined;
 
-  return isDesktop ? (
-    <AdsterraBanner
-      adKey={ADSTERRA_UNITS.leaderboard728x90.key}
-      width={ADSTERRA_UNITS.leaderboard728x90.width}
-      height={ADSTERRA_UNITS.leaderboard728x90.height}
-      label={label}
-      className={className}
-    />
-  ) : (
-    <AdsterraBanner
-      adKey={ADSTERRA_UNITS.mobile320x50.key}
-      width={ADSTERRA_UNITS.mobile320x50.width}
-      height={ADSTERRA_UNITS.mobile320x50.height}
-      label={label}
-      className={className}
-    />
+  return (
+    <div
+      ref={wrapperRef}
+      aria-label={label}
+      style={scaledHeight ? { height: `${scaledHeight}px` } : undefined}
+      className={`w-full overflow-hidden ${!scaledHeight ? "h-[56px] md:h-[140px]" : ""} ${className}`}
+    >
+      {containerWidth > 0 ? (
+        <div
+          style={{
+            width: `${unit.width}px`,
+            height: `${unit.height}px`,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+        >
+          <AdsterraBanner
+            key={unit.key}
+            adKey={unit.key}
+            width={unit.width}
+            height={unit.height}
+            label={label}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
