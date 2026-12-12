@@ -5,12 +5,10 @@ import { JsonLd } from "@/components/JsonLd";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { StickySocialShareBar, WhatsAppCommunityBanner } from "@/components/CommunityEngagement";
 import { ArticleComments } from "@/components/ArticleComments";
-import { BLOGGER_POSTS, extractPostCtas, getBloggerPostBySlug } from "@/lib/blogger";
+import { extractPostCtas, getBloggerPostBySlug } from "@/lib/blogger";
 import { buildBreadcrumbSchema, buildGuideMetadata, buildTechArticleSchema } from "@/lib/seo";
 
-export function generateStaticParams() {
-  return BLOGGER_POSTS.map((post) => ({ slug: post.slug }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

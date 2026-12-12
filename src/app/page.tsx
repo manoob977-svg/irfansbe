@@ -2,9 +2,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Calendar, Clock, Layers } from "lucide-react";
 import { BLOG_ARTICLES, BlogArticle } from "@/lib/articles";
+import { getBloggerPosts } from "@/lib/blogger";
 import { CanalCrossSectionPlotter } from "@/components/CanalCrossSectionPlotter";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { WhatsAppCommunityBanner } from "@/components/CommunityEngagement";
+
+export const dynamic = "force-dynamic";
 
 function CategorySectionHeader({
   title,
@@ -77,6 +80,7 @@ function ArticleCard({ article }: { article: BlogArticle }) {
 export default function HomePage() {
   const leadFeatured = BLOG_ARTICLES[0];
   const sideFeatured = BLOG_ARTICLES.slice(1, 4);
+  const latestBlogPosts = getBloggerPosts().slice(0, 4);
 
   const crossSectionPosts = BLOG_ARTICLES.filter(
     (a) => a.category === "Cross Section" || a.category === "Irrigation Engineering"
@@ -187,6 +191,65 @@ export default function HomePage() {
             <div className="grid gap-5 sm:grid-cols-2">
               {surveyAndEstimatePosts.map((article) => (
                 <ArticleCard key={article.slug} article={article} />
+              ))}
+            </div>
+          </section>
+
+          {/* Latest Blog Posts (Live from Admin / Archive) */}
+          <section>
+            <CategorySectionHeader
+              title="Latest Blog Posts"
+              viewAllHref="/archive"
+            />
+            <div className="grid gap-5 sm:grid-cols-2">
+              {latestBlogPosts.map((post) => (
+                <article
+                  key={post.slug}
+                  className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:border-sky-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <Link
+                    href={`/posts/${post.slug}`}
+                    className="relative block aspect-video overflow-hidden bg-slate-900"
+                  >
+                    <Image
+                      src={post.thumbnail}
+                      alt={post.title}
+                      fill
+                      unoptimized
+                      sizes="(max-width: 768px) 100vw, 400px"
+                      className="object-cover transition duration-300 group-hover:scale-[1.03]"
+                    />
+                    <span className="absolute left-2.5 top-2.5 rounded bg-sky-700/95 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                      {post.labels[0] ?? "Engineering"}
+                    </span>
+                  </Link>
+                  <div className="flex flex-1 flex-col justify-between p-4">
+                    <div>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <Calendar className="h-3 w-3" />
+                        <span>
+                          {new Date(post.published).toLocaleDateString("en-US", {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          })}
+                        </span>
+                      </div>
+                      <h3 className="mt-2 line-clamp-2 text-base font-bold leading-snug text-slate-900 group-hover:text-sky-700 dark:text-white dark:group-hover:text-sky-400">
+                        <Link href={`/posts/${post.slug}`}>{post.title}</Link>
+                      </h3>
+                      <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                        {post.excerpt}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/posts/${post.slug}`}
+                      className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-400"
+                    >
+                      Read Full Post <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </article>
               ))}
             </div>
           </section>

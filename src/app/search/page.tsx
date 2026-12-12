@@ -2,9 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
 import { BLOG_ARTICLES, BLOG_CATEGORIES } from "@/lib/articles";
-import { BLOGGER_POSTS } from "@/lib/blogger";
+import { getBloggerPosts } from "@/lib/blogger";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { buildGuideMetadata } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = buildGuideMetadata({
   title: "Search Engineering Guides & Categories",
@@ -32,8 +34,9 @@ export default async function SearchPage({
     return matchesCat && matchesQ;
   });
 
+  const allBloggerPosts = getBloggerPosts();
   const archiveMatches = !category
-    ? BLOGGER_POSTS.filter(
+    ? allBloggerPosts.filter(
         (p) =>
           !q ||
           p.title.toLowerCase().includes(q) ||
@@ -84,7 +87,7 @@ export default async function SearchPage({
                 href="/archive"
                 className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300"
               >
-                Full Archive ({BLOGGER_POSTS.length})
+                Full Archive ({allBloggerPosts.length})
               </Link>
             </div>
           </div>
@@ -153,6 +156,7 @@ export default async function SearchPage({
                           src={post.thumbnail}
                           alt={post.title}
                           fill
+                          unoptimized
                           sizes="192px"
                           className="object-cover transition duration-300 group-hover:scale-105"
                         />

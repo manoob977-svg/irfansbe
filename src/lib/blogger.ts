@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "fs";
+import path from "path";
 import importedPosts from "@/data/blogger-posts.json";
 
 export interface ImportedBloggerPost {
@@ -12,6 +14,8 @@ export interface ImportedBloggerPost {
   contentHtml: string;
 }
 
+const POSTS_FILE_PATH = path.join(process.cwd(), "src", "data", "blogger-posts.json");
+
 function normalizeThumbnail(url: string): string {
   if (!url) return "https://i.ytimg.com/vi/O3kosX93ODo/hqdefault.jpg";
   if (url.includes("blogger.googleusercontent.com")) {
@@ -20,12 +24,51 @@ function normalizeThumbnail(url: string): string {
   return url;
 }
 
-export const BLOGGER_POSTS: ImportedBloggerPost[] = (
-  importedPosts as ImportedBloggerPost[]
-).map((post) => ({
-  ...post,
-  thumbnail: normalizeThumbnail(post.thumbnail),
-}));
+export function getBloggerPosts(): ImportedBloggerPost[] {
+  let raw: ImportedBloggerPost[];
+  try {
+    const fileContent = readFileSync(POSTS_FILE_PATH, "utf8");
+    raw = JSON.parse(fileContent) as ImportedBloggerPost[];
+  } catch {
+    raw = importedPosts as ImportedBloggerPost[];
+  }
+  return raw.map((post) => ({
+    ...post,
+    thumbnail: normalizeThumbnail(post.thumbnail),
+  }));
+}
+
+export function saveBloggerPosts(posts: ImportedBloggerPost[]): void {
+  writeFileSync(POSTS_FILE_PATH, `${JSON.stringify(posts, null, 2)}\n`, "utf8");
+}
+
+export function slugifyPostTitle(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 90);
+}
+
+export function extractExcerptFromHtml(html: string, maxLength = 180): string {
+  const text = html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength).trimEnd()}...`;
+}
+
+export function extractFirstImageSrc(html: string): string {
+  const match = html.match(/<img\b[^>]*\bsrc=["']([^"']+)["']/i);
+  return match?.[1]?.trim() || "";
+}
+
+export const BLOGGER_POSTS: ImportedBloggerPost[] = getBloggerPosts();
 
 export interface PostDownloadLink {
   label: string;
@@ -123,12 +166,12 @@ export function extractPostCtas(rawHtml: string): {
 }
 
 export function getBloggerPostBySlug(slug: string): ImportedBloggerPost | undefined {
-  return BLOGGER_POSTS.find((p) => p.slug === slug);
+  return getBloggerPosts().find((p) => p.slug === slug);
 }
 
 export function getAllBloggerLabels(): { label: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const post of BLOGGER_POSTS) {
+  for (const post of getBloggerPosts()) {
     for (const label of post.labels) {
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }

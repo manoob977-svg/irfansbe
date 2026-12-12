@@ -124,6 +124,9 @@ export function Footer() {
                 <Link href="/privacy-policy" className="hover:text-white">
                   Privacy Policy
                 </Link>
+                <Link href="/admin" className="hover:text-white">
+                  Admin
+                </Link>
               </li>
             </ul>
           </div>

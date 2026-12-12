@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
-import { BLOGGER_POSTS } from "@/lib/blogger";
+import { getBloggerPosts } from "@/lib/blogger";
 import { SITE_CONFIG } from "@/lib/site-config";
+
+export const dynamic = "force-dynamic";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
@@ -28,7 +30,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: route === "" || route === "/guides/canal-cross-section-excel" ? 1.0 : 0.85,
   }));
 
-  const postRoutes = BLOGGER_POSTS.map((post) => ({
+  const postRoutes = getBloggerPosts().map((post) => ({
     url: `${SITE_CONFIG.url}/posts/${post.slug}`,
     lastModified: new Date(post.updated || post.published),
     changeFrequency: "monthly" as const,

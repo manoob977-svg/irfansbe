@@ -1,14 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Archive, ArrowRight, Calendar, Tag } from "lucide-react";
-import { BLOGGER_POSTS, getAllBloggerLabels } from "@/lib/blogger";
+import { getAllBloggerLabels, getBloggerPosts } from "@/lib/blogger";
 import { SidebarWidgets } from "@/components/SidebarWidgets";
 import { buildGuideMetadata } from "@/lib/seo";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = buildGuideMetadata({
   title: "Complete Civil & Irrigation Blog Archive (Migrated Posts)",
   description:
-    "Browse all 53 migrated engineering articles, canal cross-section tutorials, level book guides, and civil MCQs from Irfan SBE.",
+    "Browse all engineering articles, canal cross-section tutorials, level book guides, and civil MCQs from Irfan SBE.",
   path: "/archive",
 });
 
@@ -20,12 +22,13 @@ export default async function ArchivePage({
   const { label } = await searchParams;
   const activeLabel = (label ?? "").trim();
   const labels = getAllBloggerLabels();
+  const allPosts = getBloggerPosts();
 
   const posts = activeLabel
-    ? BLOGGER_POSTS.filter((p) =>
+    ? allPosts.filter((p) =>
         p.labels.some((l) => l.toLowerCase() === activeLabel.toLowerCase())
       )
-    : BLOGGER_POSTS;
+    : allPosts;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -41,7 +44,7 @@ export default async function ArchivePage({
             <h1 className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white sm:text-3xl">
               {activeLabel
                 ? `Archive Label: ${activeLabel} (${posts.length})`
-                : `Complete Engineering Blog Archive (${BLOGGER_POSTS.length} Posts)`}
+                : `Complete Engineering Blog Archive (${allPosts.length} Posts)`}
             </h1>
             <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
               Every published post imported cleanly into Next.js. Filter by Blogger label below:
@@ -56,7 +59,7 @@ export default async function ArchivePage({
                     : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
                 }`}
               >
-                All ({BLOGGER_POSTS.length})
+                All ({allPosts.length})
               </Link>
               {labels.map((item) => (
                 <Link
@@ -88,6 +91,7 @@ export default async function ArchivePage({
                     src={post.thumbnail}
                     alt={post.title}
                     fill
+                    unoptimized
                     sizes="(max-width: 640px) 100vw, 224px"
                     className="object-cover transition duration-300 group-hover:scale-105"
                   />
